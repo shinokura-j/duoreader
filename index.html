@@ -68,7 +68,7 @@ html.reading,html.reading body{background:var(--desk);overflow:hidden;height:100
 #plabel{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:6.5em;text-align:center}
 .seg{display:flex;flex-wrap:wrap;gap:6px;width:100%}
 .seg .lbl{font-size:12px;color:#aaa;width:100%;margin-top:6px}
-#pen{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);background:rgba(20,22,26,.94);color:#fff;border-radius:14px;padding:8px;display:flex;gap:6px;align-items:center;z-index:12;box-shadow:0 6px 24px rgba(0,0,0,.4);max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center}
+#pen{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);background:rgba(20,22,26,.94);color:#fff;border-radius:14px;padding:8px;display:flex;gap:6px;align-items:center;z-index:12;box-shadow:0 6px 24px rgba(0,0,0,.4);max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center}
 .sw{width:32px;height:32px;border-radius:50%;border:2px solid rgba(255,255,255,.25);padding:0}
 .sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--shu)}
 #menu{position:fixed;z-index:20;background:#1d1f24;color:#fff;border-radius:12px;padding:6px;display:flex;gap:4px;align-items:center;box-shadow:0 6px 22px rgba(0,0,0,.45);flex-wrap:wrap;max-width:calc(100vw - 24px)}
@@ -104,7 +104,8 @@ html.reading,html.reading body{background:var(--desk);overflow:hidden;height:100
     <div class="note">
       <p><b>操作</b>　左右スワイプ／画面の端をタップでページ送り。中央をタップでメニュー。二本指で拡大、ダブルタップで拡大・戻す。</p>
       <p><b>文字選択</b>　文字を軽く長押しして、そのまま指を滑らせます。縦書きは上から下、右の行から左の行へ選ばれ、見開きの両ページにまたがって選べます。選び終えてから選択部分をタップすると、マーカーとコピーのメニューが出ます。端の青い丸をつまむと範囲を直せます。</p>
-      <p><b>書き込み</b>　Apple Pencilはそのまま書けます。指で書くときはメニューの「手書き」をオンにします。</p>
+      <p><b>マーカー</b>　①文字を軽く長押し　②そのまま指を滑らせて範囲を選ぶ　③指を離したら、青くなった部分をもう一度タップ　④出てきた色の丸を押す。消すときはマーカーをタップして「マーカー削除」。文字データのない画像だけのPDFでは、手書きの黄色ペンを使ってください。</p>
+      <p><b>書き込み</b>　Apple Pencilはそのまま書けます。指で書くときは、画面中央をタップして出るメニューの「手書き」をオンにします。やめるときは上の「手書きを終える」か、二本指で軽くタップします。</p>
       <p id="store" style="font-size:13px"></p>
     </div>
   </div></main>
@@ -138,6 +139,7 @@ html.reading,html.reading body{background:var(--desk);overflow:hidden;height:100
     </div>
   </div>
   <div id="pen" hidden>
+    <button class="ib on" id="penExit" type="button">✓ 手書きを終える</button>
     <button class="sw" data-c="#1b1b1b" style="background:#1b1b1b" type="button" aria-label="黒"></button>
     <button class="sw" data-c="#d6262b" style="background:#d6262b" type="button" aria-label="赤"></button>
     <button class="sw" data-c="#1f5fd6" style="background:#1f5fd6" type="button" aria-label="青"></button>
@@ -145,7 +147,7 @@ html.reading,html.reading body{background:var(--desk);overflow:hidden;height:100
     <button class="ib" id="wBtn" type="button">細</button>
     <button class="ib" id="eraser" type="button">消しゴム</button>
     <button class="ib" id="undo" type="button">戻す</button>
-    <button class="ib" id="penDone" type="button">完了</button>
+    <button class="ib" id="penDone" type="button">メニュー</button>
   </div>
   <div id="menu" hidden></div>
   <div id="loupe" hidden><canvas width="264" height="264"></canvas></div>
@@ -490,9 +492,9 @@ function inkEnd(){if(!ink)return;if(ink.erase){if(ink.removed.length)R.undo.push
 function inkErase(L){const arr=R.notes.ink[L.p]||[];const keep=[];for(const s of arr){if(s.pts.some(q=>Math.hypot(q[0]-L.nx,q[1]-L.ny)<0.02))ink.removed.push(s);else keep.push(s)}if(keep.length!==arr.length){R.notes.ink[L.p]=keep;drawInk(L.p)}}
 function undo(){const u=R.undo.pop();if(!u){toast('戻せる操作はありません');return}
  if(u.k==='ink+'){R.notes.ink[u.p]?.pop();drawInk(u.p)}else if(u.k==='ink-'){(R.notes.ink[u.p]||=[]).push(...u.items);drawInk(u.p)}else if(u.k==='hl+'){R.notes.hl=R.notes.hl.filter(h=>h.g!==u.g);redrawMarks()}else if(u.k==='hl-'){R.notes.hl.push(...u.items);redrawMarks()}saveSoon()}
-function setPen(on){R.pen=on;R.eraser=false;$('#pen').hidden=!on;if(on){hideBars();clearSel()}syncPen();updateBars()}
+function setPen(on){R.pen=on;R.eraser=false;$('#pen').hidden=!on;if(on)toast('指で書けます。やめるときは上の「手書きを終える」か、二本指で軽くタップ',3000);if(on){hideBars();clearSel()}syncPen();updateBars()}
 function syncPen(){document.querySelectorAll('#pen .sw').forEach(b=>b.classList.toggle('on',!R.eraser&&b.dataset.c===prefs.penColor));$('#eraser').classList.toggle('on',R.eraser);$('#wBtn').textContent=prefs.penW>0.003?'太':'細'}
-$('#penBtn').onclick=()=>setPen(!R.pen);$('#penDone').onclick=()=>setPen(false);
+$('#penBtn').onclick=()=>setPen(!R.pen);$('#penExit').onclick=()=>{setPen(false);toast('手書きを終えました')};$('#penDone').onclick=()=>{setPen(false);showBars()};
 document.querySelectorAll('#pen .sw').forEach(b=>b.onclick=()=>{prefs.penColor=b.dataset.c;R.eraser=false;savePrefs();syncPen()});
 $('#wBtn').onclick=()=>{prefs.penW=prefs.penW>0.003?0.0025:0.005;savePrefs();syncPen()};
 $('#eraser').onclick=()=>{R.eraser=!R.eraser;syncPen()};$('#undo').onclick=undo;
@@ -513,14 +515,15 @@ stage.addEventListener('contextmenu',e=>e.preventDefault());
 stage.addEventListener('pointerdown',e=>{
  if(!R.doc)return;
  const menuOpen=!$('#menu').hidden;
- if(e.pointerType==='pen'&&(prefs.pencil||R.pen)){if(inkStart(e)){penActive=true;try{stage.setPointerCapture(e.pointerId)}catch(_){}}return}
- if(penActive)return; // palm rejection while the pencil is down
+ if(e.pointerType==='pen'&&(prefs.pencil||R.pen)){if(inkStart(e)){penActive=performance.now();try{stage.setPointerCapture(e.pointerId)}catch(_){}}return}
+ if(penActive&&performance.now()-penActive<4000&&ink)return; // palm rejection while the pencil is down
+ penActive=0;
  try{stage.setPointerCapture(e.pointerId)}catch(_){}
  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(ptrs.size===2){
   if(G?.timer)clearTimeout(G.timer);if(ink){ink=null;curPages().forEach(drawInk)}
   if(G?.type==='swipe')bounce();
-  const [a,b]=[...ptrs.values()];G={type:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y),z0:R.z,tx0:R.tx,ty0:R.ty,m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};hideMenu();return;
+  const [a,b]=[...ptrs.values()];G={type:'pinch',t0:performance.now(),moved:0,d0:Math.hypot(a.x-b.x,a.y-b.y),z0:R.z,tx0:R.tx,ty0:R.ty,m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};hideMenu();return;
  }
  if(ptrs.size>2)return;
  if(R.pen){if(inkStart(e))G={type:'ink'};return}
@@ -533,7 +536,7 @@ stage.addEventListener('pointermove',e=>{
  if(!ptrs.has(e.pointerId))return;
  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(!G)return;
- if(G.type==='pinch'&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);const z=Math.max(1,Math.min(6,G.z0*d/G.d0));const r=stage.getBoundingClientRect();const m={x:(a.x+b.x)/2-r.left-r.width/2,y:(a.y+b.y)/2-r.top-r.height/2},m0={x:G.m0.x-r.left-r.width/2,y:G.m0.y-r.top-r.height/2};const qx=(m0.x-G.tx0)/G.z0,qy=(m0.y-G.ty0)/G.z0;R.z=z;R.tx=m.x-qx*z;R.ty=m.y-qy*z;clampPan();applyT();return}
+ if(G.type==='pinch'&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);G.moved=Math.max(G.moved,Math.abs(d-G.d0));const z=Math.max(1,Math.min(6,G.z0*d/G.d0));const r=stage.getBoundingClientRect();const m={x:(a.x+b.x)/2-r.left-r.width/2,y:(a.y+b.y)/2-r.top-r.height/2},m0={x:G.m0.x-r.left-r.width/2,y:G.m0.y-r.top-r.height/2};const qx=(m0.x-G.tx0)/G.z0,qy=(m0.y-G.ty0)/G.z0;R.z=z;R.tx=m.x-qx*z;R.ty=m.y-qy*z;clampPan();applyT();return}
  const dx=e.clientX-(G.x0??0),dy=e.clientY-(G.y0??0);
  if(G.type==='pending'){if(Math.hypot(dx,dy)>10){clearTimeout(G.timer);G.type=R.z>1?'pan':'swipe';G.tx0=R.tx;G.ty0=R.ty;if(G.type==='swipe')hideMenu()}else return}
  if(G.type==='select'||G.type==='handle'){extendTo(e.clientX,e.clientY);return}
@@ -541,16 +544,17 @@ stage.addEventListener('pointermove',e=>{
  if(G.type==='pan'){const want=G.tx0+dx;R.tx=want;R.ty=G.ty0+dy;clampPan();G.over=want-R.tx;applyT()}
 });
 function endPtr(e,cancel){
- if(ink&&(e.pointerType==='pen'||G?.type==='ink')){inkEnd();if(e.pointerType==='pen')penActive=false;else G=null;return}
+ if(ink&&(e.pointerType==='pen'||G?.type==='ink')){inkEnd();if(e.pointerType==='pen')penActive=false;else{ptrs.delete(e.pointerId);G=null}return}
+ if(G?.type==='ink'&&e.pointerType!=='pen'){ptrs.delete(e.pointerId);if(!ptrs.size)G=null;return}
  if(e.pointerType==='pen'){penActive=false;return}
  if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
  if(!G)return;
- if(G.type==='pinch'){if(ptrs.size<2){G={type:'dead'};if(R.z<1.15){spreadEl.style.transition='transform .15s ease-out';resetZoom();}redrawMarks();clearTimeout(zoomAt.t);zoomAt.t=setTimeout(sharpen,200)}return}
+ if(G.type==='pinch'){if(ptrs.size<2){if(R.pen&&G.moved<12&&performance.now()-G.t0<350){G={type:'dead'};setPen(false);toast('手書きを終えました');return}G={type:'dead'};if(R.z<1.15){spreadEl.style.transition='transform .15s ease-out';resetZoom();}redrawMarks();clearTimeout(zoomAt.t);zoomAt.t=setTimeout(sharpen,200)}return}
  if(ptrs.size)return;
  const g=G;G=null;clearTimeout(g.timer);
  if(cancel){hideLoupe();if(g.type==='swipe')bounce();return}
  if(g.type==='pending'){onTap(e.clientX,e.clientY,g.menuOpen);return}
- if(g.type==='select'||g.type==='handle'){hideLoupe();if(R.sel){R.sel.done=true;redrawMarks()}return}
+ if(g.type==='select'||g.type==='handle'){hideLoupe();if(R.sel){R.sel.done=true;redrawMarks();if((prefs.hint||0)<5){prefs.hint=(prefs.hint||0)+1;savePrefs();toast('青い部分をタップすると、マーカーとコピーが出ます',2600)}}return}
  if(g.type==='pan'){const W=stage.clientWidth;if(Math.abs(g.over||0)>W*0.18){const d=(g.over>0?1:-1)*(R.book.dir==='rtl'?1:-1);if(R.si+d>=0&&R.si+d<R.spreads.length){resetZoom();go(d)}}return}
  if(g.type==='swipe'){const W=stage.clientWidth,dx=g.dx||0,fast=Math.abs(g.vx||0)>0.35&&Math.abs(dx)>24;if(Math.abs(dx)>W*0.12||fast){const d=(dx>0?1:-1)*(R.book.dir==='rtl'?1:-1);if(!go(d))bounce()}else bounce()}
 }
