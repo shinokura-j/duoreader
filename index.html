@@ -1,5 +1,5 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="DuoReader">
 <meta name="theme-color" content="#1f3558">
@@ -46,7 +46,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 #drop{position:fixed;inset:0;background:rgba(31,53,88,.86);color:#fff;display:grid;place-items:center;font-size:20px;z-index:50}
 /* reader */
 #reader{position:fixed;inset:0;background:var(--desk);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#stage{position:absolute;inset:0;touch-action:none;overflow:hidden;display:flex;align-items:center;justify-content:center}
+#reader,#stage,#stage *{touch-action:none}
+#stage{position:absolute;inset:0;overflow:hidden;display:flex;align-items:center;justify-content:center}
 #spread{display:flex;align-items:center;justify-content:center;transform-origin:50% 50%;will-change:transform}
 .page{position:relative;background:#fff;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 .page>canvas.pdf{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -169,7 +170,7 @@ if(CFG.workerSrc)pdfjs.GlobalWorkerOptions.workerSrc=CFG.workerSrc;
 const BASE=CFG.base||'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const docOpts=data=>({data,cMapUrl:BASE+'cmaps/',cMapPacked:true,standardFontDataUrl:BASE+'standard_fonts/',isEvalSupported:false});
 const LP=300, HL={y:'rgba(255,212,0,.42)',p:'rgba(255,92,140,.34)',b:'rgba(64,150,255,.32)',g:'rgba(60,200,110,.34)'};
-const dpr=()=>Math.min(window.devicePixelRatio||1,3);
+const dpr=()=>Math.min(window.devicePixelRatio||1,2);
 
 /* ---------- storage ---------- */
 const mem={books:new Map(),files:new Map(),notes:new Map()};
@@ -297,11 +298,11 @@ async function show(){
 }
 function placeCanvas(p,c){const el=R.els[p];if(!el)return;el.querySelector('canvas.pdf')?.remove();c.className='pdf';el.prepend(c)}
 let rq=Promise.resolve();
-function renderJob(p,pxW){return rq=rq.then(async()=>{if(!R.doc)return null;const pg=await R.doc.getPage(p);const v=pg.getViewport({scale:1});let sc=pxW/v.width;const maxA=14e6;if(v.width*sc*v.height*sc>maxA)sc=Math.sqrt(maxA/(v.width*v.height));const vp=pg.getViewport({scale:sc});const c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);await pg.render({canvasContext:c.getContext('2d',{alpha:false}),viewport:vp}).promise;return c}).catch(e=>{console.warn(e);return null})}
+function renderJob(p,pxW){return rq=rq.then(async()=>{if(!R.doc)return null;const pg=await R.doc.getPage(p);const v=pg.getViewport({scale:1});let sc=pxW/v.width;const maxA=8e6;if(v.width*sc*v.height*sc>maxA)sc=Math.sqrt(maxA/(v.width*v.height));const vp=pg.getViewport({scale:sc});const c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);await pg.render({canvasContext:c.getContext('2d',{alpha:false}),viewport:vp}).promise;return c}).catch(e=>{console.warn(e);return null})}
 function wantW(p){const sz=R.sizes[p];const s=R.scale[p]||1;return sz?sz[0]*s*dpr():800}
 async function ensureCanvas(p,gen){const have=R.cache.get(p),need=wantW(p);if(have&&have.width>=need*0.9)return;const c=await renderJob(p,need);if(!c)return;cachePut(p,c);if(R.els[p])placeCanvas(p,c)}
 async function prerender(p){await pageSize(p);if(R.cache.has(p))return;const s=R.scale[curPages()[0]]||1;const c=await renderJob(p,R.sizes[p][0]*s*dpr());if(c)cachePut(p,c)}
-function cachePut(p,c){R.cache.delete(p);R.cache.set(p,c);while(R.cache.size>8){const k=R.cache.keys().next().value;if(curPages().includes(k)){const v=R.cache.get(k);R.cache.delete(k);R.cache.set(k,v);if(R.cache.size<=8)break;continue}R.cache.delete(k)}}
+function cachePut(p,c){const old=R.cache.get(p);if(old&&old!==c&&!old.isConnected){old.width=old.height=0}R.cache.delete(p);R.cache.set(p,c);let guard=0;while(R.cache.size>6&&guard++<20){const k=R.cache.keys().next().value;const v=R.cache.get(k);R.cache.delete(k);if(curPages().includes(k)){R.cache.set(k,v);continue}if(!v.isConnected){v.width=v.height=0}}}
 async function sharpen(){const g=R.gen;for(const p of curPages()){const need=wantW(p)*R.z;const have=R.cache.get(p);if(have&&have.width>=need*0.85)continue;const c=await renderJob(p,need);if(c&&g===R.gen){cachePut(p,c);placeCanvas(p,c)}}}
 let rsT;addEventListener('resize',()=>{if(!R.doc)return;clearTimeout(rsT);rsT=setTimeout(()=>layout(curPages()[0]||1),160)});
 
@@ -498,6 +499,9 @@ function zoomAt(cx,cy,z){const r=stage.getBoundingClientRect();const mx=cx-r.lef
 /* ---------- gestures ---------- */
 const ptrs=new Map();let G=null,lastTap=null,penActive=false;
 document.addEventListener('gesturestart',e=>e.preventDefault());
+document.addEventListener('gesturechange',e=>e.preventDefault());
+stage.addEventListener('touchstart',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+stage.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 stage.addEventListener('contextmenu',e=>e.preventDefault());
 stage.addEventListener('pointerdown',e=>{
  if(!R.doc)return;
@@ -527,26 +531,27 @@ stage.addEventListener('pointermove',e=>{
  if(G.type==='pending'){if(Math.hypot(dx,dy)>10){clearTimeout(G.timer);G.type=R.z>1?'pan':'swipe';G.tx0=R.tx;G.ty0=R.ty;if(G.type==='swipe')hideMenu()}else return}
  if(G.type==='select'||G.type==='handle'){extendTo(e.clientX,e.clientY);return}
  if(G.type==='swipe'){G.dx=dx;G.vx=(e.clientX-(G.lx??G.x0))/Math.max(1,performance.now()-(G.lt??G.t0));G.lx=e.clientX;G.lt=performance.now();spreadEl.style.transform=`translateX(${dx}px)`;return}
- if(G.type==='pan'){R.tx=G.tx0+dx;R.ty=G.ty0+dy;clampPan();applyT()}
+ if(G.type==='pan'){const want=G.tx0+dx;R.tx=want;R.ty=G.ty0+dy;clampPan();G.over=want-R.tx;applyT()}
 });
 function endPtr(e,cancel){
  if(ink&&(e.pointerType==='pen'||G?.type==='ink')){inkEnd();if(e.pointerType==='pen')penActive=false;else G=null;return}
  if(e.pointerType==='pen'){penActive=false;return}
  if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
  if(!G)return;
- if(G.type==='pinch'){if(ptrs.size<2){G={type:'dead'};if(R.z<1.02)resetZoom();redrawMarks();clearTimeout(zoomAt.t);zoomAt.t=setTimeout(sharpen,200)}return}
+ if(G.type==='pinch'){if(ptrs.size<2){G={type:'dead'};if(R.z<1.15){spreadEl.style.transition='transform .15s ease-out';resetZoom();}redrawMarks();clearTimeout(zoomAt.t);zoomAt.t=setTimeout(sharpen,200)}return}
  if(ptrs.size)return;
  const g=G;G=null;clearTimeout(g.timer);
  if(cancel){hideLoupe();if(g.type==='swipe')bounce();return}
  if(g.type==='pending'){onTap(e.clientX,e.clientY,g.menuOpen);return}
  if(g.type==='select'||g.type==='handle'){hideLoupe();if(R.sel){R.sel.done=true;redrawMarks()}return}
- if(g.type==='swipe'){const W=stage.clientWidth,dx=g.dx||0,fast=Math.abs(g.vx||0)>0.5&&Math.abs(dx)>30;if(Math.abs(dx)>W*0.14||fast){const d=(dx>0?1:-1)*(R.book.dir==='rtl'?1:-1);if(!go(d))bounce()}else bounce()}
+ if(g.type==='pan'){const W=stage.clientWidth;if(Math.abs(g.over||0)>W*0.18){const d=(g.over>0?1:-1)*(R.book.dir==='rtl'?1:-1);if(R.si+d>=0&&R.si+d<R.spreads.length){resetZoom();go(d)}}return}
+ if(g.type==='swipe'){const W=stage.clientWidth,dx=g.dx||0,fast=Math.abs(g.vx||0)>0.35&&Math.abs(dx)>24;if(Math.abs(dx)>W*0.12||fast){const d=(dx>0?1:-1)*(R.book.dir==='rtl'?1:-1);if(!go(d))bounce()}else bounce()}
 }
 stage.addEventListener('pointerup',e=>endPtr(e,false));
 stage.addEventListener('pointercancel',e=>endPtr(e,true));
 function beginSelect(cx,cy){
  const h=hitAt(cx,cy);
- if(!h){const L=locate(cx,cy);const M=L&&R.models[L.p];toast(M&&!M.chars.length?'このページには文字データがありません（画像だけのPDFです）':'文字が見つかりません');G=null;return}
+ if(!h){const L=locate(cx,cy);const M=L&&R.models[L.p];if(M&&!M.chars.length)toast('このページには文字データがありません（画像だけのPDFです）');return}
  hideMenu();R.sel={a:h,b:h,done:false};G.type='select';try{navigator.vibrate?.(8)}catch(_){}redrawMarks();loupe(cx,cy);
 }
 function extendTo(cx,cy){const h=hitAt(cx,cy);if(!h||!R.sel)return;
@@ -609,7 +614,8 @@ function hlText(){const gs=groups();return `『${R.book.name}』マーカー ${g
 function save(name,text,type){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast('保存しました（できない環境では「コピー」を使ってください）',2600)}catch(e){copy(text)}}
 $('#expCopy').onclick=()=>{if(!R.notes.hl.length){toast('マーカーがありません');return}copy(hlText())};
 $('#expFile').onclick=()=>{if(!R.notes.hl.length){toast('マーカーがありません');return}save(`${R.book.name}_マーカー.txt`,hlText(),'text/plain')};
-$('#expJson').onclick=()=>save(`${R.book.name}_注釈.json`,JSON.stringify({app:'DuoReader',book:R.book.name,pages:R.doc.numPages,notes:R.notes}),'application/json');
+if(!CFG.base){$('#expFile').hidden=true;$('#expJson').textContent='注釈をコピー（バックアップ用）'}
+$('#expJson').onclick=()=>(CFG.base?save:(n,t)=>copy(t))(`${R.book.name}_注釈.json`,JSON.stringify({app:'DuoReader',book:R.book.name,pages:R.doc.numPages,notes:R.notes}),'application/json');
 $('#impJson').onclick=()=>$('#jsonFile').click();
 $('#jsonFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(d.app!=='DuoReader'||!d.notes)throw 0;const n=d.notes;const have=new Set(R.notes.hl.map(h=>h.g));R.notes.hl.push(...(n.hl||[]).filter(h=>!have.has(h.g)));for(const [p,arr] of Object.entries(n.ink||{}))(R.notes.ink[p]||=[]).push(...arr);R.notes.bm=[...new Set([...R.notes.bm,...(n.bm||[])])].sort((a,b)=>a-b);saveNow();show();renderPanel();toast('注釈を戻しました')}catch(_){toast('DuoReaderの注釈ファイルではありません')}};
 
